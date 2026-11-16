@@ -6,3 +6,6 @@ dist-single/
 __pycache__/
 .DS_Store
 .env
+*.nbi
+*.nbc
+.pytest_cache/

@@ -7,7 +7,8 @@ PEDOT:PSS OECT 소자를 병렬로 묶은 **물리 레저버(Reservoir Computing
 | 폴더 | 내용 |
 |---|---|
 | [`simulation/`](simulation) | 전체 시뮬레이션과 분석 노트북 (실험 1–4, Figure 1–21) |
-| [`service/`](service) | **OECT Array Lab**: τ 측정 → 레시피 추가 판단 → 새 레시피 계획 → 실제 성능 확인 웹 앱 (React + TypeScript) |
+| [`service/`](service) | **OECT Array Lab** 웹 버전: τ 측정 → 레시피 추가 판단 → 새 레시피 계획 → 실제 성능 확인. 계산까지 브라우저에서 (React + TypeScript), 설치 없이 HTML 파일 하나로 실행 |
+| [`service-python/`](service-python) | **OECT Array Lab** Python 버전: 화면은 같고 계산은 Python 서버(FastAPI + 노트북과 같은 엔진)가 한다 |
 
 ---
 
@@ -78,6 +79,24 @@ npm test               # 단위 테스트 (vitest)
 npm run build:single   # 파일 하나짜리 빌드 → dist-single/index.html
 ```
 화면별 자세한 설명은 [`service/README.md`](service/README.md)에 있습니다.
+
+### 웹 버전과 Python 버전
+연구 시뮬레이션은 Python(노트북)으로 했습니다. 서비스는 두 가지로 제공합니다.
+
+| | 웹 버전 (`service/`) | Python 버전 (`service-python/`) |
+|---|---|---|
+| 계산하는 곳 | 브라우저 (Python 엔진을 JavaScript로 한 줄씩 옮김) | Python 서버 (노트북과 같은 `oect_engine.py`) |
+| 실행 | `oect-array-lab.html` 더블클릭 | `pip install -r requirements.txt` → `python main.py` |
+| 좋은 점 | 설치·서버 없이 어디서나, 인터넷 없이도 시연 | 연구 코드를 그대로 쓰고, API로 다른 프로그램과 연결 가능 |
+
+두 버전은 같은 입력에 같은 숫자를 냅니다(난수 생성기와 계산 순서를 맞춤). `service-python/tests`에서 웹 버전 결과와 비교합니다.
+
+```bash
+cd service-python
+pip install -r requirements.txt
+python main.py            # http://127.0.0.1:8000
+pytest -q                 # 웹 버전과 같은 숫자인지 확인
+```
 
 ---
 

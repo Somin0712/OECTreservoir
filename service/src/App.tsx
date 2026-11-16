@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useApp, selectExperiment, type Page } from './store/app';
+import { PYTHON } from './backend/python';
 import { useExperiment, useRunsOf } from './ui/hooks';
 import { fmtClock } from './ui/format';
 import PreparePage from './ui/pages/PreparePage';
@@ -54,6 +55,7 @@ export default function App() {
           <div className="ml-auto flex flex-wrap items-center gap-3">
             <span data-testid="save-state" className={`text-xs ${save.state === 'error' ? 'font-semibold text-red-200' : 'text-lab-100'}`}>{saveText}</span>
             <span data-testid="demo-badge" className="rounded-md border-2 border-accent-orange bg-white/5 px-2.5 py-1 text-sm font-bold text-orange-200">데모 모드 · 실제 장비 미연결</span>
+            {PYTHON && <span data-testid="python-badge" title="τ 측정·적합, 성능 시뮬레이션, 실제 성능 확인 계산을 Python 서버(service-python)가 한다" className="rounded-md border border-sky-300/70 bg-white/5 px-2.5 py-1 text-sm font-bold text-sky-100">계산: Python 서버</span>}
           </div>
         </div>
         {mode === 'lab' && <nav className="bg-white text-ink-800 shadow-sm" aria-label="단계">

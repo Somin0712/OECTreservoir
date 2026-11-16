@@ -6,7 +6,8 @@ import * as DB from '../store/db';
 import { summarize } from '../core/analysis';
 import { trueTauS } from '../core/generate';
 import { isLoopActive } from '../run/controller';
-import { outputs, score, column, DEVICE_SECONDS, type BenchResult, type BenchOutputs } from './bench';
+import { outputs, score, column, DEVICE_SECONDS, type BenchResult, type BenchOutputs, type BenchScore } from './bench';
+import { PYTHON, py, toF64 } from '../backend/python';
 
 export type BenchStatus = 'idle' | 'running' | 'paused' | 'done' | 'aborted';
 interface BenchState {
@@ -37,11 +38,22 @@ export async function startBench(run: Run, arrayId: string) {
   if (targets.length < 2) { app.set({ toast: '유효 소자가 2개 이상이어야 성능 측정을 할 수 있다.' }); return; }
   const noise = run.snapshot.settings.noisePct, key = [8100, run.index, targets.length, Math.round(noise * 100)];
   const trueT = targets.map(t => trueTauS(run.snapshot.experimentSeed, arrayId, t.deviceId, run.snapshot.recipes.find(r => r.id === t.recipeId)!));
-  const measured: BenchOutputs = outputs(trueT, noise, key);              // 모의 장비가 "기록"하는 출력
+  // 모의 장비가 "기록"하는 출력. Python 버전은 서버가 기록과 채점을 한 번에 돌려준다
+  let colOf: (k: number) => Float64Array, scores: () => { measured: BenchScore; predicted: BenchScore };
+  if (PYTHON) {
+    let r: { columns: (number | null)[][]; measured: BenchScore; predicted: BenchScore };
+    try { r = await py('bench', { trueTauS: trueT, measuredTauS: targets.map(t => t.tauS), noisePct: noise, key }); }
+    catch (e) { app.set({ toast: String((e as Error).message) }); return; }
+    colOf = k => toF64(r.columns[k]); scores = () => ({ measured: r.measured, predicted: r.predicted });
+  } else {
+    const measured: BenchOutputs = outputs(trueT, noise, key);
+    colOf = k => column(measured, k);
+    scores = () => ({ measured: score(measured), predicted: score(outputs(targets.map(t => t.tauS), noise, key)) });   // 예측: 측정한 τ로 계산 (같은 노이즈 키)
+  }
   const my = ++token;
   b.set({ status: 'running', expId: run.experimentId, arrayId, runIndex: run.index, deviceIds: targets.map(t => t.deviceId), idx: 0, elapsedS: 0, live: null });
   for (let k = 0; k < targets.length; k++) {
-    const y = column(measured, k);
+    const y = colOf(k);
     useBench.getState().set({ idx: k, elapsedS: 0, live: y });
     let el = 0, last = performance.now();
     while (el < DEVICE_SECONDS) {
@@ -53,9 +65,8 @@ export async function startBench(run: Run, arrayId: string) {
       useBench.getState().set({ elapsedS: Math.min(el, DEVICE_SECONDS) });
     }
   }
-  const predicted = score(outputs(targets.map(t => t.tauS), noise, key));    // 측정한 τ로 계산한 예측 (같은 노이즈 키)
   const res: BenchResult = { expId: run.experimentId, arrayId, runIndex: run.index, deviceIds: targets.map(t => t.deviceId), noisePct: noise, at: Date.now(), mock: true,
-    measured: score(measured), predicted };
+    ...scores() };
   const all = { ...useBench.getState().results, [run.experimentId]: [...(useBench.getState().results[run.experimentId] ?? []), res] };
   useBench.getState().set({ status: 'done', results: all, live: null });
   void persist(() => DB.setMeta('benchByExp', all));
