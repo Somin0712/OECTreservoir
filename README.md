@@ -1,105 +1,85 @@
 # OECT Reservoir
 
-PEDOT:PSS OECT 소자를 병렬로 묶은 **물리 레저버(Reservoir Computing)** 를 설계하는 연구 코드와, 그 결과를 실험 흐름으로 옮긴 웹 서비스입니다.
+Simulation study of a **physical reservoir computer built from parallel PEDOT:PSS OECTs**: can device-to-device variation stand in for additional fabrication conditions?
 
-> **핵심 질문.** 공정 레시피(조건)를 적게 쓰고, 같은 레시피 안에서 자연스럽게 생기는 소자 편차로 τ(시간상수, 기억 시간) 범위를 채울 수 있을까?
+> **Question.** A reservoir needs devices whose time constants (τ) cover a range of timescales. Instead of fabricating many conditions (recipes), each with its own target τ, can we use only a few recipes and let the device-to-device variation that arises naturally within each recipe fill the τ range?
 
-| 폴더 | 내용 |
+[한국어 README](README.ko.md)
+
+| Folder | Contents |
 |---|---|
-| [`simulation/`](simulation) | 전체 시뮬레이션과 분석 노트북 (실험 1–4, Figure 1–21) |
-| [`service/`](service) | **OECT Array Lab** 웹 버전: τ 측정 → 레시피 추가 판단 → 새 레시피 계획 → 실제 성능 확인. 계산까지 브라우저에서 (React + TypeScript), 설치 없이 HTML 파일 하나로 실행 |
-| [`service-python/`](service-python) | **OECT Array Lab** Python 버전: 화면은 같고 계산은 Python 서버(FastAPI + 노트북과 같은 엔진)가 한다 |
+| [`simulation/`](simulation) | Full simulation and analysis notebook (Experiments 1–4, Figures 1–21), with English comments and figures |
+| [`service/`](service), [`service-python/`](service-python) | A companion web tool that applies the simulation's design rule to a measurement workflow (demo mode, secondary to this repository) |
 
 ---
 
-## 1. 시뮬레이션 (`simulation/`)
+## Approach
 
-`OECT_full_simulation_depletion_v2.ipynb` 하나에 모든 실험과 분석이 들어 있습니다. 실행 결과(그림·표)가 저장된 상태라 GitHub에서 바로 볼 수 있습니다.
+**Device model.** The simplified OECT model of Landry et al. (2024): ion relaxation on the gate side, `dV₁/dt = (V_G − V₁)/τ`, followed by saturation/linear output equations with the Table III parameters. The pinch-off voltage is set to `V_p = +0.6 V` to match PEDOT:PSS depletion-mode devices, with non-overlapping operating regions (Bernards & Malliaras, 2007).
 
-### 모델
-- Landry et al.(2024)의 단순화 OECT 모델: 게이트 쪽 이온 이완 `dV₁/dt = (V_G − V₁)/τ` + 포화·선형 출력식.
-- PEDOT:PSS **공핍형**에 맞게 핀치오프 전압 `V_p = +0.6 V`, 동작 영역을 겹치지 않게 판정 (Bernards & Malliaras, 2007).
-- 소자 30개에 같은 게이트 신호를 넣고, 출력에 측정 노이즈를 더한 뒤 ridge 회귀 출력층으로 채점합니다.
-  - **MC** (기억 용량, 주 지표): 1–20칸 전 입력을 맞힌 R²의 합
-  - **NARMA10** (보조 지표): 비선형 수열 예측 오차
-  - **NL2**: 비선형성 진단
+**Reservoir.** 30 devices receive the same gate signal. Their outputs, with measurement noise added, are read out by ridge regression (train / validation / test split in time order).
+- **MC** (memory capacity, primary metric): sum of R² for recalling the input 1–20 steps back
+- **NARMA10** (secondary): prediction error on a nonlinear benchmark sequence
+- **NL2**: diagnostic of nonlinear capacity
 
-### 실험
-| 실험 | 목적 |
+**Designs compared.**
+- **Actual population:** 30 devices made with G recipes (G = 1, 3, 5, 10) whose nominal τ values span a design range of 2–100×, plus device-to-device variation in τ (CV 0–20%).
+- **Ideal design:** every device has its own recipe (G = 30), with target τ values evenly spaced on a log scale over the same range and no variation.
+- **G95:** the smallest number of recipes that reaches 95% of the ideal design's MC. Recipe savings are reported relative to the same layout **without** variation.
+
+| Experiment | Purpose |
 |---|---|
-| 1. 본실험 | 편차가 성능을 올리는지, 레시피 수를 얼마나 줄이는지(G95), 무엇이 그 효과를 설명하는지 |
-| 2. 검증 | 실험 1에서 세운 **"최대 빈틈"** 가설을 새 시드·새 레시피 배치로 확인 (가설·기준은 실행 전에 고정) |
-| 3. Kp·Vp 편차 | 이득 계수·핀치오프 전압도 소자마다 다를 때 결론이 유지되는지 |
-| 4. τ–Kp 연관 | τ와 최대 출력이 함께 움직일 때(`Kp = Kp₀·(τ/τ₀)^β`) 결론이 유지되는지 |
+| 1. Main | Does variation improve performance (including the effect of measurement noise)? How far does it reduce G95? What explains the effect? |
+| 2. Validation | Test the **max-gap** hypothesis from Experiment 1 on new seeds and new recipe layouts (uneven, random); hypotheses and thresholds fixed before running |
+| 3. Kp·Vp variation | Do the conclusions hold when gain coefficient and pinch-off voltage also vary between devices? |
+| 4. τ–Kp coupling | Do the conclusions hold when τ and maximum output move together (`Kp = Kp₀·(τ/τ₀)^β`)? |
 
-### 주요 결과
-- 편차는 같은 τ 범위를 고르게 채운 이상적 설계를 이기지 못합니다. 편차의 역할은 **τ 분포의 빈틈을 메우는 것**입니다.
-- 그 덕분에 필요한 레시피 수를 **2–3배** 줄일 수 있습니다 (노이즈 1%, 편차 20%: G95 10 → 3, 범위 100배에서 10 → 5).
-- 성능을 가장 잘 설명하는 지표는 **최대 빈틈**(정렬한 τ에서 이웃 두 값 비율의 최댓값)입니다. 새 데이터에서 Spearman ρ = −0.76 ~ −0.83이었고, 빈틈이 1.5배 이하이면 82%가 이상적 설계와 동등, 2배를 넘으면 0%였습니다.
-- 측정 노이즈가 없으면 아주 작은 편차도 성능을 크게 올리는 것처럼 보입니다(착시). 그래서 노이즈를 반드시 넣고 비교했습니다.
+![Recipe design and variation](simulation/figures/fig01_recipe_design.png)
+*τ of the 30 devices: (a) 3 recipes without variation, (b) the same 3 recipes with 20% variation, (c) the ideal design with one recipe per device (design range 10×).*
 
-**한계.** 단순화된 모델(거의 선형 영역에서 동작), 소자마다 독립인 백색 노이즈만 가정, 편차·노이즈 크기는 실측이 아닌 가정값입니다.
+## Key findings
 
-### 실행
+- **Measurement noise matters.** Without noise, even 0.1% variation appears to raise MC sharply (1.56 → 2.93 for 3 recipes over a 10× range). With noise as small as 0.1%, most of that gain disappears. Variation helps only once it exceeds the measurement noise, so every comparison includes noise.
+
+  ![MC vs variation and measurement noise](simulation/figures/fig04_noise_illusion.png)
+- **Variation fills gaps; it does not beat the ideal design.** Compared with an ideal population spanning the same actual τ range, variation does not outperform it. Its role is to fill the gaps between the nominal τ values of the recipes.
+- **Fewer recipes.** With nominal τ values evenly spaced on a log scale and variation above the noise, the number of recipes needed to reach 95% of the ideal design's MC fell roughly two- to threefold (1% noise, 20% variation: 10 → 3 recipes for 10× and 30× ranges, 10 → 5 for 100×).
+
+  ![G95 per recipe layout](simulation/figures/fig13_g95_layouts.png)
+  *Number of recipes needed (G95) at 1% noise for even, uneven and random layouts (Experiment 2). Top row: relative to the ideal design over the design range.*
+- **The largest remaining gap explains performance.** The largest ratio between neighboring τ values (max gap) explained performance far better than common diversity measures of the reservoir state (effective rank, device-to-device correlation), which barely explained it at all. On new data, Spearman ρ = −0.76 to −0.83, and 82% of conditions with a max gap ≤1.5× were equivalent to the ideal design, versus none with a max gap above 2×.
+
+  ![Explanatory power of candidate metrics](simulation/figures/fig11_candidate_metrics.png)
+- **Uneven layouts need more.** When recipes were not evenly spaced, variation still reduced the number of recipes, but it needed to be larger, and a section left about 10× empty was not recovered even with 20% variation.
+- The conclusions held with Kp/Vp variation (Experiment 3) and with τ–Kp coupling (Experiment 4).
+
+Not every pre-registered test passed. In Experiment 2, a flexible model using all design variables explained performance better than max gap alone, and the thresholds derived from Experiment 1 were too strict at most noise levels. Details are at the end of the notebook.
+
+**Limitations.** A simplified, nearly linear device model; only independent white noise per device; variation and noise levels are assumed rather than measured; parameter variations are independent of each other. The findings remain to be confirmed with real devices.
+
+## Running the notebook
+
 ```bash
 cd simulation
 pip install -r requirements.txt
-jupyter notebook OECT_full_simulation_depletion_v2.ipynb
+jupyter notebook OECT_reservoir_simulation.ipynb
 ```
-1. 설정 셀에서 `MODE = 'QUICK'`으로 먼저 끝까지 돌려 코드가 도는지 확인합니다 (몇 분).
-2. `MODE = 'FULL'`로 바꿔 다시 실행합니다 (2코어 기준 약 50분). 결과는 실험별 CSV로 조금씩 저장돼서, 끊겨도 이어서 계산합니다.
+1. Run once with `MODE = 'QUICK'` in the settings cell to check the code (a few minutes).
+2. Switch to `MODE = 'FULL'` and run again (about 50 min on 2 cores). Results are saved incrementally to per-experiment CSV files, so an interrupted run resumes where it stopped.
+
+The notebook is saved with its outputs, so all figures and tables can be viewed directly on GitHub. The original Korean version is in [`simulation/korean/`](simulation/korean).
 
 ---
 
-## 2. 웹 서비스: OECT Array Lab (`service/`)
+## Companion tool: OECT Array Lab
 
-시뮬레이션에서 얻은 기준(최대 빈틈)을 실제 실험 흐름에 쓰는 도구입니다. **레시피를 짜서 기판을 만들고 측정하는 사람**의 순서를 따릅니다.
+A web tool that turns the simulation's design rule (max gap) into a lab workflow: register substrates and recipes → measure τ with a gate pulse → decide whether another recipe is needed (max gap ≤1.5× sufficient, >2× add one) → plan the τ of a new recipe → optionally benchmark MC and NARMA10 directly. It runs in **demo mode** with a simulated instrument; it is not connected to real equipment. The interface is in Korean.
 
-| 단계 | 하는 일 |
-|---|---|
-| ① 기판 등록 | 공정 레시피(조건 메모)와 기판·소자 수를 등록합니다. τ는 입력하지 않고 측정으로만 얻습니다 |
-| ② τ 측정 | 게이트에 사각 펄스(V_G, 시작 지연, 펄스 길이, 완화 기록 시간), 드레인에 일정한 V_D를 걸고, 펄스가 꺼진 뒤 출력이 돌아오는 구간으로 τ를 구합니다. 실시간 파형과 소자별 진행 상태가 보입니다 |
-| ③ 추가 판단 | 어레이마다 최대 빈틈으로 판단합니다. 1.5배 이하 = 충분, 1.5–2배 = 추가는 선택, 2배 초과 = 추가 권장 |
-| ④ 새 레시피 계획 | τ 지도에서 빈 구간이나 범위 바깥을 고르고, 채웠을 때 예상 MC 변화를 보고 공정 조건을 정합니다. 기판을 추가하면 ②에서 새 기판만 잽니다 |
-| ⑤ 실제 성능 확인 (선택) | MC·NARMA10 시험 신호를 소자마다 실제로 넣어 성능을 직접 재고, τ로 계산한 예상값과 비교합니다 |
-
-어느 단계에서나 **설계 상의** 창(AI 대화)에서 그 τ를 실제 공정으로 만들 수 있는지 의논할 수 있습니다. OpenAI API 키가 필요하고, 키는 열려 있는 브라우저 탭 안에만 보관됩니다.
-
-> **데모 모드.** 실제 계측기와는 연결되어 있지 않습니다. 측정 파형은 모의 장비가 만든 합성 데이터이고, 성능은 측정한 τ를 넣은 시뮬레이션 값입니다.
-
-### 실행
-**바로 열기 (설치 없음).** [`service/oect-array-lab.html`](service/oect-array-lab.html)을 내려받아 크롬이나 엣지로 엽니다. 파일 하나에 앱 전체가 들어 있고, AI 대화를 빼면 인터넷 없이 동작합니다. 측정이 끝난 샘플 실험이 들어 있습니다.
-
-**소스에서 실행 (Node.js 18 이상).**
-```bash
-cd service
-npm install
-npm run dev            # http://localhost:5173
-npm test               # 단위 테스트 (vitest)
-npm run build:single   # 파일 하나짜리 빌드 → dist-single/index.html
-```
-화면별 자세한 설명은 [`service/README.md`](service/README.md)에 있습니다.
-
-### 웹 버전과 Python 버전
-연구 시뮬레이션은 Python(노트북)으로 했습니다. 서비스는 두 가지로 제공합니다.
-
-| | 웹 버전 (`service/`) | Python 버전 (`service-python/`) |
-|---|---|---|
-| 계산하는 곳 | 브라우저 (Python 엔진을 JavaScript로 한 줄씩 옮김) | Python 서버 (노트북과 같은 `oect_engine.py`) |
-| 실행 | `oect-array-lab.html` 더블클릭 | `pip install -r requirements.txt` → `python main.py` |
-| 좋은 점 | 설치·서버 없이 어디서나, 인터넷 없이도 시연 | 연구 코드를 그대로 쓰고, API로 다른 프로그램과 연결 가능 |
-
-두 버전은 같은 입력에 같은 숫자를 냅니다(난수 생성기와 계산 순서를 맞춤). `service-python/tests`에서 웹 버전 결과와 비교합니다.
-
-```bash
-cd service-python
-pip install -r requirements.txt
-python main.py            # http://127.0.0.1:8000
-pytest -q                 # 웹 버전과 같은 숫자인지 확인
-```
+- [`service/`](service): browser version (React + TypeScript). Open [`service/oect-array-lab.html`](service/oect-array-lab.html) directly; no installation needed.
+- [`service-python/`](service-python): the same interface with all computation done by a Python server (FastAPI) using the notebook's engine. Tests confirm both versions give the same numbers.
 
 ---
 
-## 참고 문헌
-- Landry et al. (2024). 단순화 OECT 모델과 파라미터 (Table III).
+## References
+- Landry et al. (2024). Simplified OECT model and parameters (Table III).
 - Bernards, D. A. & Malliaras, G. G. (2007). Steady-state and transient behavior of organic electrochemical transistors. *Advanced Functional Materials*, 17, 3538–3544.
