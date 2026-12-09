@@ -6,6 +6,13 @@ Simulation study of a **physical reservoir computer built from parallel PEDOT:PS
 
 [한국어 README](README.ko.md)
 
+> **Validation status (December 2026).**
+> - **Experiment 1 (main):** I have independently checked the code and results.
+> - **Experiment 2:** The simulation runs (new seeds and recipe layouts) use the same engine as Experiment 1. The hypothesis-testing analyses (H1–H3 and the threshold test) are being re-validated.
+> - **Experiments 3–4:** Being re-validated.
+>
+> Findings from Experiments 2–4 may be revised.
+
 | Folder | Contents |
 |---|---|
 | [`simulation/`](simulation) | Full simulation and analysis notebook (Experiments 1–4, Figures 1–21), with English comments and figures |
